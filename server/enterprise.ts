@@ -1740,11 +1740,14 @@ export async function createSalaryAdvance(actorId:number,input:{staffAccountId:n
   await createNotification(input.staffAccountId,"payroll","تم تسجيل سلفة جديدة","قيمة السلفة "+input.amount.toLocaleString()+" جنيه.");
   return (await db.select().from(salaryAdvances).where(eq(salaryAdvances.id,Number(result[0].insertId))).limit(1))[0];
 }
-export async function listCompanyAdvances(actorId:number) {
+export async function listCompanyAdvances(actorId:number, targetStaffAccountId?:number) {
   const db=await getDb(); if(!db) return [];
   const m=await getCompanyForStaff(actorId); if(!m) return [];
   if (!["owner","manager"].includes(m.role)) throw new Error("غير مصرح");
-  return db.select().from(salaryAdvances).where(eq(salaryAdvances.companyId,m.companyId)).orderBy(desc(salaryAdvances.createdAt));
+  if (targetStaffAccountId !== undefined) await assertOperationalTarget(actorId,targetStaffAccountId);
+  const conditions = [eq(salaryAdvances.companyId,m.companyId)];
+  if (targetStaffAccountId !== undefined) conditions.push(eq(salaryAdvances.staffAccountId,targetStaffAccountId));
+  return db.select().from(salaryAdvances).where(and(...conditions)).orderBy(desc(salaryAdvances.createdAt));
 }
 export async function listEmployeeDocuments(actorId:number,targetId:number) {
   const actor=await getCompanyForStaff(actorId);
