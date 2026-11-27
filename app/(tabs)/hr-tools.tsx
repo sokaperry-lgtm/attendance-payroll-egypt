@@ -37,7 +37,7 @@ function HrToolsGate() {
 
 function HrToolsContent({ role }: { role: string }) {
   const staff = trpc.staff.list.useQuery(undefined, { retry: false });
-  const employees = Array.isArray(staff.data) ? staff.data : [];
+  const employees = Array.isArray(staff.data) ? staff.data.filter((employee: any) => employee.active !== false && !employee.employmentEndedOn) : [];
   const canManageMoney = role === "owner" || role === "manager";
   const month = new Date().toISOString().slice(0, 7);
   const [selectedStaff, setSelectedStaff] = useState("");
@@ -46,7 +46,7 @@ function HrToolsContent({ role }: { role: string }) {
 
   const docs = trpc.hrTools.documents.useQuery({ staffAccountId: selectedId }, { enabled: hasSelected, retry: false });
   const adjustments = trpc.hrTools.adjustments.useQuery({ month }, { enabled: canManageMoney, retry: false });
-  const advances = trpc.hrTools.advances.useQuery(undefined, { enabled: canManageMoney, retry: false });
+  const advances = trpc.hrTools.advances.useQuery({ staffAccountId: selectedId }, { enabled: canManageMoney && hasSelected, retry: false });
   const addDoc = trpc.hrTools.addDocument.useMutation({ onSuccess: () => docs.refetch() });
   const deleteDoc = trpc.hrTools.deleteDocument.useMutation({ onSuccess: () => docs.refetch() });
   const addAdjustment = trpc.hrTools.addAdjustment.useMutation({ onSuccess: () => adjustments.refetch() });
@@ -172,7 +172,7 @@ function HrToolsContent({ role }: { role: string }) {
           <TextInput style={styles.input} value={advance.amount} onChangeText={v => setAdvance(x => ({ ...x, amount: v }))} placeholder="إجمالي السلفة" placeholderTextColor="#8A98AA" keyboardType="numeric" textAlign="right" />
           <TextInput style={styles.input} value={advance.installment} onChangeText={v => setAdvance(x => ({ ...x, installment: v }))} placeholder="القسط الشهري" placeholderTextColor="#8A98AA" keyboardType="numeric" textAlign="right" />
           <Pressable style={styles.button} disabled={addAdvance.isPending} onPress={saveAdvance}><Text style={styles.buttonText}>{addAdvance.isPending ? "جاري الحفظ..." : "تسجيل السلفة"}</Text></Pressable>
-          {advanceRows.length ? advanceRows.map((a: any) => <View key={a.id} style={styles.item}><View style={styles.amount}><Text style={styles.money}>{formatMoney(Number(a.remainingAmount) || 0)}</Text></View><View style={styles.itemCopy}><Text style={styles.itemTitle}>{selectedName}</Text><Text style={styles.itemSub}>قسط {formatMoney(Number(a.installmentAmount) || 0)} · {a.status}</Text></View></View>) : <Empty text={advances.isLoading ? "جاري التحميل..." : "لا توجد سلف حالية."} />}
+          {!hasSelected ? <Empty text="اختار موظفًا لعرض سلفه." /> : advances.isLoading ? <ActivityIndicator color="#75282E" /> : advanceRows.length ? advanceRows.map((a: any) => <View key={a.id} style={styles.item}><View style={styles.amount}><Text style={styles.money}>{formatMoney(Number(a.remainingAmount) || 0)}</Text></View><View style={styles.itemCopy}><Text style={styles.itemTitle}>{selectedName}</Text><Text style={styles.itemSub}>قسط {formatMoney(Number(a.installmentAmount) || 0)} · {a.status}</Text></View></View>) : <Empty text="لا توجد سلف مسجلة لهذا الموظف." />}
         </Section>}
       </ScrollView>
     </ScreenContainer>
