@@ -849,6 +849,7 @@ export async function recalculateHistoricalPenaltyDeductions(staffAccountId:numb
   const staffIds=new Set(members.map(row=>Number(row.staffAccountId)));
   const staff=(await db.select().from(staffAccounts)).filter(row=>staffIds.has(Number(row.id)));
   const staffById=new Map(staff.map(row=>[Number(row.id),row]));
+  const memberRoleById=new Map(members.map(row=>[Number(row.staffAccountId),String(row.role)]));
   const payroll=(await db.select().from(payrollRecords).where(eq(payrollRecords.companyId,m.companyId)))
     .filter(row=>staffIds.has(Number(row.staffAccountId)));
   const approvedStatuses=new Set(["approved","مقبول","معتمد","paid","مدفوع","closed","مغلق","finalized","مقفل"]);
@@ -873,8 +874,9 @@ export async function recalculateHistoricalPenaltyDeductions(staffAccountId:numb
       ? Math.max(0,Number(staffRow.baseSalary||0))
       : Math.max(0,Number(row.baseSalary||0));
     const dailyValue=monthlySalary/PAYROLL_RULES.calendarDays;
+    const isOwner=memberRoleById.get(Number(row.staffAccountId))==="owner";
     let lateDeduction=0, lateCount=0, absenceDeduction=0, absenceCount=0;
-    for(const record of monthRecords) {
+    for(const record of isOwner ? [] : monthRecords) {
       const lateMinutes=Math.max(0,Number(record.lateMinutes||0));
       const note=String(record.note||"");
       if(note.includes("تم اعتماد التأخير") && lateMinutes>=PAYROLL_RULES.lateQuarterDayMinutes) {
@@ -988,7 +990,8 @@ export async function generatePayroll(staffAccountId: number, month: string) {
     const accrualRecords = records.filter(record => !unpaidLeaveDateSet.has(payrollDateKey(record.date)));
     const leaveRequests = await db.select().from(staffRequests).where(eq(staffRequests.staffAccountId,s.id));
     const accrual = calculateAttendanceAccrual(monthlyBaseSalary, month, accrualRecords, restDates, todayCairo, approvedLeaveDates(leaveRequests), s.employmentStartedOn, unpaidLeaveDates);
-    const earnedBaseSalary = accrual.earnedBaseSalary - accrual.restOvertimeValue;
+    const isOwner = members.some(member => Number(member.staffAccountId) === Number(s.id) && member.role === "owner");
+    const earnedBaseSalary = isOwner ? monthlyBaseSalary : accrual.earnedBaseSalary - accrual.restOvertimeValue;
     const dailyValue=monthlyBaseSalary/PAYROLL_RULES.calendarDays;
     const hourlyValue=dailyValue/PAYROLL_RULES.dailyHours;
 
@@ -1005,9 +1008,10 @@ export async function generatePayroll(staffAccountId: number, month: string) {
       }
     }
 
-    const { absenceDeduction, lateDeduction } = calculateAttendancePenalties(
+    const attendancePenalties = isOwner ? { absenceDeduction: 0, lateDeduction: 0 } : calculateAttendancePenalties(
       monthlyBaseSalary, records, accrual.unpaidAbsenceDays, [...restDates,...approvedLeaveDates(leaveRequests)], unpaidLeaveDates,
     );
+    const { absenceDeduction, lateDeduction } = attendancePenalties;
 
     const earlyMinutes=records.reduce((total, record) => {
       if (!record.checkOut || !String(record.note || "").includes("تم اعتماد الانصراف المبكر")) return total;
@@ -1022,7 +1026,7 @@ export async function generatePayroll(staffAccountId: number, month: string) {
       if (crossesMidnight && actualCheckout < minutesOf(shiftStart)) actualCheckout += 24 * 60;
       return total + Math.max(0, scheduledEnd - actualCheckout);
     }, 0);
-    const earlyDeduction=Math.round(hourlyValue*earlyMinutes/60);
+    const earlyDeduction=isOwner ? 0 : Math.round(hourlyValue*earlyMinutes/60);
 
     const approvedOvertimeHours=approvedOvertime
       .filter(r=>r.staffAccountId===s.id && r.fromDate.startsWith(month) && r.fromDate <= todayCairo && isEmploymentDate(s,r.fromDate))
@@ -1575,7 +1579,8 @@ export async function getEmployeeSelfService(staffAccountId:number, month:string
     Number(staff.baseSalary), month, accrualAttendance, restDates, cairoToday,
     approvedLeaveDates(requests), staff.employmentStartedOn, unpaidLeaveDates,
   );
-  const earnedBaseSalaryToDate = accrual.earnedBaseSalary - accrual.restOvertimeValue;
+  const isOwner = m.role === "owner";
+  const earnedBaseSalaryToDate = isOwner ? Math.max(0, Number(staff.baseSalary) || 0) : accrual.earnedBaseSalary - accrual.restOvertimeValue;
   const workedDaysToDate = accrual.workedDays;
   const paidRestDaysToDate = accrual.paidRestDays;
 
@@ -1583,7 +1588,7 @@ export async function getEmployeeSelfService(staffAccountId:number, month:string
   const permissionDates = new Set((await db.select().from(staffRequests).where(and(
     eq(staffRequests.staffAccountId,staffAccountId), eq(staffRequests.type,"إذن"), eq(staffRequests.status,"مقبول")
   ))).map(row => row.fromDate));
-  const penalties = calculateAttendancePenalties(Number(staff.baseSalary), currentRecords.map(row => ({...row,
+  const penalties = isOwner ? { absenceDeduction: 0, lateDeduction: 0 } : calculateAttendancePenalties(Number(staff.baseSalary), currentRecords.map(row => ({...row,
     note: permissionDates.has(row.date) ? `${row.note || ""} بإذن` : row.note,
   })), accrual.unpaidAbsenceDays, [...restDates,...approvedLeaveDates(requests)], unpaidLeaveDates);
   const overtime = (await db.select().from(staffRequests).where(and(
@@ -1602,7 +1607,7 @@ export async function getEmployeeSelfService(staffAccountId:number, month:string
     if (overnight && checkout < minutesOf(start)) checkout += 1440;
     return total + Math.max(0,minutesOf(end)+(overnight ? 1440 : 0)-checkout);
   },0);
-  const earlyDeduction = Math.round(Number(staff.baseSalary)/30/9*earlyMinutes/60);
+  const earlyDeduction = isOwner ? 0 : Math.round(Number(staff.baseSalary)/30/9*earlyMinutes/60);
   const adjustments = await db.select().from(salaryAdjustments).where(and(
     eq(salaryAdjustments.companyId,m.companyId),eq(salaryAdjustments.staffAccountId,staffAccountId),eq(salaryAdjustments.month,month)
   ));
