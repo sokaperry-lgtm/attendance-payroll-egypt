@@ -165,10 +165,15 @@ export const appRouter = router({
       const { id, ...changes } = input;
       const access = await enterprise.assertStaffInCompany(ctx.staffUser.id, id);
       if (id === ctx.staffUser.id && (changes.active === false || changes.role)) throw new Error("لا يمكنك تعطيل حسابك أو تغيير صلاحيتك من هنا.");
-      // The owner account is the tenant root. No non-owner actor may deactivate,
-      // rename, reset, or otherwise mutate the owner through the staff editor.
+      // The owner account is the tenant root. Preserve its identity and access
+      // controls, but let the authenticated owner update their own base salary.
+      // No other actor may edit an owner, and no other owner fields are editable here.
       if (access.target.role === "owner") {
-        throw new Error("لا يمكن تعديل حساب مالك الشركة من شاشة الموظفين.");
+        const isOwnerEditingSelf = access.actor.role === "owner" && id === ctx.staffUser.id;
+        const changedFields = Object.keys(changes);
+        if (!isOwnerEditingSelf || changedFields.some((field) => field !== "baseSalary")) {
+          throw new Error("يمكن لمالك الشركة تعديل راتبه الأساسي فقط من شاشة الموظفين.");
+        }
       }
       // HR can manage employee records, but must not deactivate, reset,
       // or otherwise mutate higher-privilege accounts.
