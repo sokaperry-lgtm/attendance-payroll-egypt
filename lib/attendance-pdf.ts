@@ -134,10 +134,56 @@ export async function printReportHtml(html: string) {
   if (Platform.OS === "web") {
     const popup = window.open("", "_blank", "width=1000,height=800");
     if (!popup) throw new Error("اسمح بفتح النوافذ المنبثقة لتصدير التقرير.");
+
+    // Keep a visible way back to the app after the browser print/PDF preview closes.
+    const mobileReportControls = `
+      <style>
+        .report-navigation {
+          position: sticky; top: 0; z-index: 9999;
+          display: flex; justify-content: space-between; align-items: center;
+          gap: 12px; padding: 12px 16px; margin: 0 0 16px;
+          background: #0b1b2b; color: #fff; font: 14px Arial, sans-serif;
+          direction: rtl; border-radius: 0 0 12px 12px;
+        }
+        .report-navigation button {
+          border: 0; border-radius: 8px; padding: 10px 16px;
+          background: #fff; color: #0b1b2b; font-weight: 700; font-size: 14px;
+        }
+        @media print { .report-navigation { display: none !important; } }
+      </style>
+      <nav class="report-navigation" aria-label="التنقل في التقرير">
+        <span>تم فتح التقرير · حاضر</span>
+        <button type="button" id="close-report">الرجوع إلى التطبيق</button>
+      </nav>
+      <script>
+        (function () {
+          function returnToApp() {
+            try { window.close(); } catch (_) {}
+            window.setTimeout(function () {
+              if (!window.closed) {
+                if (window.history.length > 1) window.history.back();
+                else if (document.referrer) window.location.replace(document.referrer);
+              }
+            }, 150);
+          }
+          document.addEventListener("DOMContentLoaded", function () {
+            var button = document.getElementById("close-report");
+            if (button) button.addEventListener("click", returnToApp);
+          });
+          document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape") returnToApp();
+          });
+        })();
+      </script>`;
+
+    const reportHtml = html.replace(/<body([^>]*)>/i, (match) => match + mobileReportControls);
     popup.document.open();
-    popup.onload = () => { popup.focus(); popup.print(); };
-    popup.document.write(html);
+    popup.document.write(reportHtml);
     popup.document.close();
+    popup.onload = () => {
+      popup.focus();
+      popup.print();
+    };
     return;
   }
   await Print.printAsync({ html });
