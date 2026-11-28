@@ -177,13 +177,13 @@ export async function printReportHtml(html: string) {
       </script>`;
 
     const reportHtml = html.replace(/<body([^>]*)>/i, (match) => match + mobileReportControls);
-    popup.document.open();
-    popup.document.write(reportHtml);
-    popup.document.close();
     popup.onload = () => {
       popup.focus();
       popup.print();
     };
+    popup.document.open();
+    popup.document.write(reportHtml);
+    popup.document.close();
     return;
   }
   await Print.printAsync({ html });
