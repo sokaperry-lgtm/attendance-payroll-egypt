@@ -1207,13 +1207,23 @@ export async function getPayroll(staffAccountId:number, month:string) {
   // the separate employees-management role used by listCompanyStaff.
   const members = await db.select({staffAccountId:companyMembers.staffAccountId}).from(companyMembers).where(eq(companyMembers.companyId,m.companyId));
   const ids = members.map(member=>member.staffAccountId);
-  const companyStaff = ids.length ? await db.select({id:staffAccounts.id,active:staffAccounts.active,employmentEndedOn:staffAccounts.employmentEndedOn}).from(staffAccounts).where(inArray(staffAccounts.id,ids)) : [];
+  const companyStaff = ids.length ? await db.select({id:staffAccounts.id,active:staffAccounts.active,employmentStartedOn:staffAccounts.employmentStartedOn,employmentEndedOn:staffAccounts.employmentEndedOn}).from(staffAccounts).where(inArray(staffAccounts.id,ids)) : [];
   const existingRows = await db.select().from(payrollRecords).where(and(eq(payrollRecords.companyId,m.companyId),eq(payrollRecords.month,month)));
   if (companyStaff.some(staff => !staff.active && staff.employmentEndedOn?.slice(0,7) === month && !existingRows.some(row => row.staffAccountId === staff.id))) {
     await generatePayroll(staffAccountId, month);
   }
   const rows = await db.select().from(payrollRecords).where(and(eq(payrollRecords.companyId,m.companyId),eq(payrollRecords.month,month)));
-  const result = await Promise.all(rows.map(async row => {
+  // Historical payroll rows remain stored, but a former employee must not
+  // appear in a month strictly after their final employment month.
+  const staffById = new Map(companyStaff.map(staff => [staff.id, staff]));
+  const eligibleRows = rows.filter(row => {
+    const staff = staffById.get(row.staffAccountId);
+    if (!staff) return false;
+    if (staff.employmentStartedOn && month < staff.employmentStartedOn.slice(0,7)) return false;
+    if (staff.employmentEndedOn && month > staff.employmentEndedOn.slice(0,7)) return false;
+    return true;
+  });
+  const result = await Promise.all(eligibleRows.map(async row => {
     if (["approved","مقبول","معتمد","paid","مدفوع","closed","مغلق","finalized","مقفل"].includes(row.status)) return row;
     const live = await getEmployeeSelfService(row.staffAccountId,month);
     return live ? {...row,...live.livePayroll} : row;
