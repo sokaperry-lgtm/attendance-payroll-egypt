@@ -58,6 +58,21 @@ describe("attendance API regression checks", () => {
     await appRouter.createCaller(ctx).attendance.checkOut({date:todayKey(),time:"01:00",latitude:30,longitude:31});
     expect(db.upsertAttendance).toHaveBeenCalledWith(expect.objectContaining({date:"2026-10-29",checkOut:"01:00"}));
   });
+  it("closes a normal day shift after midnight when overtime continues into the next day", async () => {
+    vi.setSystemTime(new Date("2026-10-30T02:00:00+02:00"));
+    const ctx=context();
+    ctx.staffUser!.shiftStart="12:00";
+    ctx.staffUser!.shiftEnd="21:00";
+    vi.mocked(db.listAttendance).mockResolvedValue([record("2026-10-29")]);
+    const overtime = vi.spyOn(enterprise,"overtimeAfterShiftEndMinutes");
+    await appRouter.createCaller(ctx).attendance.checkOut({date:todayKey(),time:"02:00",latitude:30,longitude:31});
+    expect(db.upsertAttendance).toHaveBeenCalledWith(expect.objectContaining({
+      date:"2026-10-29",
+      checkIn:"16:00",
+      checkOut:"02:00",
+    }));
+    expect(overtime).toHaveBeenCalledWith("16:00","02:00","12:00","21:00",true);
+  });
   it("rejects attendance outside the branch GPS radius", async () => {
     await expect(appRouter.createCaller(context()).attendance.checkIn({...input(),latitude:0})).rejects.toThrow("خارج نطاق");
     expect(db.upsertAttendance).not.toHaveBeenCalled();
