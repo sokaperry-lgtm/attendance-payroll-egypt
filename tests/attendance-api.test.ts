@@ -159,4 +159,31 @@ describe("attendance API regression checks", () => {
     vi.mocked(enterprise.getMembership).mockResolvedValue(membership("supervisor"));
     await expect(appRouter.createCaller(context()).payroll.generate({month:"2026-10"})).rejects.toMatchObject({code:"FORBIDDEN"});
   });
+  it.each([
+    ["morning shift", "08:00", "17:00", "02:30", 9.5],
+    ["between shift", "12:00", "21:00", "02:30", 5.5],
+  ])("allows manual next-day checkout for a %s", async (_name, start, end, checkout, expectedHours) => {
+    vi.mocked(enterprise.getMembership).mockResolvedValue(membership("owner"));
+    vi.spyOn(enterprise,"assertPermission").mockResolvedValue({} as any);
+    vi.spyOn(enterprise,"assertOperationalTarget").mockResolvedValue({actor:membership("owner"),target:membership()} as any);
+    vi.spyOn(db,"getStaffAccountById").mockResolvedValue({...context().staffUser!,shiftStart:start,shiftEnd:end});
+    vi.mocked(db.listSchedules).mockResolvedValue([{
+      id:1,staffAccountId:10,scheduleDate:todayKey(),shiftTemplateId:1,note:null,
+      createdAt:new Date(),updatedAt:new Date(),
+      shift:{id:1,name:"Day shift",kind:"shift",startTime:start,endTime:end,crossesMidnight:false,active:true}
+    }]);
+    vi.spyOn(db,"updateAttendanceByManager").mockResolvedValue({
+      ...record(todayKey()),checkIn:start,checkOut:checkout
+    } as any);
+    const createRequest=vi.spyOn(db,"createRequest").mockResolvedValue({} as any);
+    await appRouter.createCaller(context()).attendance.managerUpdate({
+      staffAccountId:10,date:todayKey(),checkIn:start,checkOut:checkout,
+      status:"حاضر",lateMinutes:0,distanceMeters:0,note:"حسب جدول: الشيفت الصباحي"
+    });
+    expect(db.updateAttendanceByManager).toHaveBeenCalledWith(expect.objectContaining({checkIn:start,checkOut:checkout}));
+    expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({
+      fromDate:todayKey(),toDate:todayKey(),hours:expectedHours
+    }));
+  });
+
 });
