@@ -427,7 +427,13 @@ export const appRouter = router({
           timeMinutes(previousShiftEnd) < timeMinutes(previousShiftStart)
         );
 
-        if (previousCrossesMidnight) {
+        // A regular shift may continue as approved/recorded overtime after
+        // midnight. In that case the checkout clock is earlier than the
+        // original check-in, even though the scheduled shift itself is not
+        // configured as an overnight shift.
+        const checkoutContinuedAfterMidnight =
+          timeMinutes(input.time) < timeMinutes(previousDayOpen.checkIn!);
+        if (previousCrossesMidnight || checkoutContinuedAfterMidnight) {
           current = previousDayOpen;
           attendanceDate = previousDayOpen.date;
         }
@@ -455,9 +461,13 @@ export const appRouter = router({
         scheduled?.shift?.crossesMidnight ||
         timeMinutes(shiftEnd) < timeMinutes(shiftStart)
       );
+      // Also treat an after-midnight overtime checkout as the next-day
+      // continuation of this attendance record, even for a normal day shift.
+      const checkoutCrossesMidnight =
+        crossesMidnight || timeMinutes(input.time) < timeMinutes(current.checkIn);
       const scheduledEnd = timeMinutes(shiftEnd) + (crossesMidnight ? 24 * 60 : 0);
       let actualCheckout = timeMinutes(input.time);
-      if (crossesMidnight && actualCheckout < timeMinutes(shiftStart)) actualCheckout += 24 * 60;
+      if (checkoutCrossesMidnight && actualCheckout < timeMinutes(current.checkIn)) actualCheckout += 24 * 60;
       const earlyMinutes = workingRest ? 0 : Math.max(0, scheduledEnd - actualCheckout);
       const earlyNote = earlyMinutes > 0 ? `انصراف مبكر: ${earlyMinutes} دقيقة` : null;
       const note = [current.note, earlyNote].filter(Boolean).join(" · ") || null;
@@ -470,7 +480,7 @@ export const appRouter = router({
         input.time,
         shiftStart,
         shiftEnd,
-        crossesMidnight
+        checkoutCrossesMidnight
       );
       if (overtimeMinutes >= 30) {
         const overtimeHours = Number((overtimeMinutes / 60).toFixed(2));
