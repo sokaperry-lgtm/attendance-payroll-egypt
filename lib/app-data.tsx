@@ -100,21 +100,16 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const todaySchedule = schedules.find((item) => item.scheduleDate === today);
   const previousSchedule = schedules.find((item) => item.scheduleDate === previousDay);
 
-  // An overnight shift remains active after midnight until its original
-  // attendance record is checked out.
-  const previousShiftStart = (previousSchedule?.shift?.kind === "weekly_off" ? undefined : previousSchedule?.shift?.startTime) ?? meQuery.data?.shiftStart ?? "09:00";
-  const previousShiftEnd = (previousSchedule?.shift?.kind === "weekly_off" ? undefined : previousSchedule?.shift?.endTime) ?? meQuery.data?.shiftEnd ?? "18:00";
-  const previousShiftCrossesMidnight = Boolean(
-    previousSchedule?.shift?.crossesMidnight ||
-    previousShiftEnd < previousShiftStart
-  );
-  const previousOvernightOpen = Boolean(
+  // Keep any open attendance from yesterday active after midnight. This
+  // includes morning and between shifts that continue as overtime, not only
+  // shifts whose template is explicitly marked as overnight. The server
+  // already prevents starting a second shift while an older record is open.
+  const previousOpenAttendance = Boolean(
     previousRecord?.checkIn &&
-    !previousRecord?.checkOut &&
-    previousShiftCrossesMidnight
+    !previousRecord?.checkOut
   );
-  const activeAttendanceRecord = previousOvernightOpen ? previousRecord : todayRecord;
-  const activeShift = previousOvernightOpen ? previousSchedule?.shift : todaySchedule?.shift;
+  const activeAttendanceRecord = previousOpenAttendance ? previousRecord : todayRecord;
+  const activeShift = previousOpenAttendance ? previousSchedule?.shift : todaySchedule?.shift;
   const currentMonth = today.slice(0, 7);
   const approvedOvertimeHours = requests.filter((request) => request.type === "أوفر تايم" && request.status === "مقبول" && request.from.startsWith(currentMonth)).reduce((sum, request) => sum + (request.hours ?? 0), 0);
   const payrollInputs: PayrollInputs = useMemo(() => ({ baseSalary: employee.baseSalary, allowances: 0, bonuses: 0, overtimeHours: approvedOvertimeHours, absences: records.filter((record) => record.status === "غياب" && (record.note || "").includes("تم اعتماد الغياب")).length, lateMinutes: records.reduce((sum, record) => sum + record.lateMinutes, 0), deductions: 0, advances: 0 }), [employee.baseSalary, records, approvedOvertimeHours]);
