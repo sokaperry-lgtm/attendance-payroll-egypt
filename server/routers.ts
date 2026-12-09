@@ -475,12 +475,15 @@ export const appRouter = router({
 
       // Detect overtime automatically from the actual checkout time.
       // A manager must approve the generated request before it reaches payroll.
+      // The scheduled shift crosses midnight only when its configured end
+      // is on the following day. A day shift that runs overtime past midnight
+      // must roll the actual checkout forward, without moving scheduledEnd.
       const overtimeMinutes = enterprise.overtimeAfterShiftEndMinutes(
         current.checkIn!,
         input.time,
         shiftStart,
         shiftEnd,
-        checkoutCrossesMidnight
+        crossesMidnight
       );
       if (overtimeMinutes >= 30) {
         const overtimeHours = Number((overtimeMinutes / 60).toFixed(2));
