@@ -465,7 +465,7 @@ export const appRouter = router({
       // continuation of this attendance record, even for a normal day shift.
       const checkoutCrossesMidnight =
         crossesMidnight || timeMinutes(input.time) < timeMinutes(current.checkIn);
-      const scheduledEnd = timeMinutes(shiftEnd) + (checkoutCrossesMidnight ? 24 * 60 : 0);
+      const scheduledEnd = timeMinutes(shiftEnd) + (crossesMidnight ? 24 * 60 : 0);
       let actualCheckout = timeMinutes(input.time);
       if (checkoutCrossesMidnight && actualCheckout < timeMinutes(current.checkIn)) actualCheckout += 24 * 60;
       const earlyMinutes = workingRest ? 0 : Math.max(0, scheduledEnd - actualCheckout);
