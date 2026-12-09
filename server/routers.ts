@@ -248,21 +248,8 @@ export const appRouter = router({
       if (targetStaff?.employmentEndedOn && input.date > targetStaff.employmentEndedOn) throw new Error("لا يمكن إضافة حضور بعد آخر يوم عمل للموظف المؤرشف.");
       if (input.checkIn) timeMinutes(input.checkIn);
       if (input.checkOut) timeMinutes(input.checkOut);
-      if (input.checkIn && input.checkOut && timeMinutes(input.checkOut) < timeMinutes(input.checkIn)) {
-        const target = await db.getStaffAccountById(input.staffAccountId);
-        const scheduled = (await db.listSchedules(input.staffAccountId)).find(r => r.scheduleDate === input.date);
-        const shiftStart = scheduled?.shift?.startTime ?? target?.shiftStart ?? null;
-        const shiftEnd = scheduled?.shift?.endTime ?? target?.shiftEnd ?? null;
-        const crossesMidnight = Boolean(
-          scheduled?.shift?.crossesMidnight ||
-          (shiftStart && shiftEnd && timeMinutes(shiftEnd) < timeMinutes(shiftStart))
-        );
-        // A manual checkout earlier than check-in is interpreted as a
-        // next-calendar-day checkout. This also covers morning/between shifts
-        // that continue past midnight as overtime; the overtime calculator
-        // already rolls this checkout into the following day.
-        // Keep the explicit overnight-note compatibility for older records.
-      }
+      // A checkout clock time earlier than check-in is treated as a next-day
+      // checkout. The overtime calculator rolls it forward by 24 hours.
       await enterprise.assertPayrollEditable(ctx.staffUser.id, input.date.slice(0,7), input.staffAccountId);
       // Manual edits must derive lateness from the actual check-in time, exactly
       // like the employee fingerprint flow. A manager should not have to enter
