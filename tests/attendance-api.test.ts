@@ -58,20 +58,27 @@ describe("attendance API regression checks", () => {
     await appRouter.createCaller(ctx).attendance.checkOut({date:todayKey(),time:"01:00",latitude:30,longitude:31});
     expect(db.upsertAttendance).toHaveBeenCalledWith(expect.objectContaining({date:"2026-10-29",checkOut:"01:00"}));
   });
-  it("closes a normal day shift after midnight when overtime continues into the next day", async () => {
+  it.each([
+    ["morning shift", "08:00", "17:00", 9 * 60],
+    ["between shift", "12:00", "21:00", 5 * 60],
+  ])("closes a %s after midnight and calculates overtime from its same-day scheduled end", async (_name, start, end, expectedOvertime) => {
     vi.setSystemTime(new Date("2026-10-30T02:00:00+02:00"));
     const ctx=context();
-    ctx.staffUser!.shiftStart="12:00";
-    ctx.staffUser!.shiftEnd="21:00";
-    vi.mocked(db.listAttendance).mockResolvedValue([record("2026-10-29")]);
-    const overtime = vi.spyOn(enterprise,"overtimeAfterShiftEndMinutes");
+    ctx.staffUser!.shiftStart=start;
+    ctx.staffUser!.shiftEnd=end;
+    vi.mocked(db.listAttendance).mockResolvedValue([{...record("2026-10-29"),checkIn:start}]);
+    const createRequest = vi.spyOn(db,"createRequest").mockResolvedValue({} as any);
     await appRouter.createCaller(ctx).attendance.checkOut({date:todayKey(),time:"02:00",latitude:30,longitude:31});
     expect(db.upsertAttendance).toHaveBeenCalledWith(expect.objectContaining({
       date:"2026-10-29",
-      checkIn:"16:00",
+      checkIn:start,
       checkOut:"02:00",
     }));
-    expect(overtime).toHaveBeenCalledWith("16:00","02:00","12:00","21:00",true);
+    expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({
+      fromDate:"2026-10-29",
+      toDate:"2026-10-29",
+      hours:Number((expectedOvertime / 60).toFixed(2)),
+    }));
   });
   it("rejects attendance outside the branch GPS radius", async () => {
     await expect(appRouter.createCaller(context()).attendance.checkIn({...input(),latitude:0})).rejects.toThrow("خارج نطاق");

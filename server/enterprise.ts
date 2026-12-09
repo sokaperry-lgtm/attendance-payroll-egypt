@@ -619,12 +619,10 @@ export function overtimeAfterShiftEndMinutes(
   let actualCheckout = minutesOf(checkOut);
   const actualCheckIn = minutesOf(checkIn);
 
-  // Treat an end time earlier than the start time as an overnight shift even
-  // when older data was saved without the explicit crossesMidnight flag.
-  if (actualCheckout < actualCheckIn) {
-    if (!inferredCrossesMidnight) return 0;
-    actualCheckout += 24 * 60;
-  }
+  // The checkout may be on the next calendar day even when the scheduled
+  // shift is a morning/between (daytime) shift extended by overtime.
+  // Roll the actual checkout forward independently from the scheduled shift.
+  if (actualCheckout < actualCheckIn) actualCheckout += 24 * 60;
 
   return Math.max(0, actualCheckout - scheduledEnd);
 }
