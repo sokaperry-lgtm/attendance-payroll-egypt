@@ -257,9 +257,11 @@ export const appRouter = router({
           scheduled?.shift?.crossesMidnight ||
           (shiftStart && shiftEnd && timeMinutes(shiftEnd) < timeMinutes(shiftStart))
         );
-        if (!crossesMidnight && !String(input.note ?? "").includes("وردية ليلية")) {
-          throw new Error("وقت الانصراف لا يمكن أن يسبق وقت الحضور.");
-        }
+        // A manual checkout earlier than check-in is interpreted as a
+        // next-calendar-day checkout. This also covers morning/between shifts
+        // that continue past midnight as overtime; the overtime calculator
+        // already rolls this checkout into the following day.
+        // Keep the explicit overnight-note compatibility for older records.
       }
       await enterprise.assertPayrollEditable(ctx.staffUser.id, input.date.slice(0,7), input.staffAccountId);
       // Manual edits must derive lateness from the actual check-in time, exactly
