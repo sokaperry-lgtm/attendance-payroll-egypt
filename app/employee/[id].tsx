@@ -20,6 +20,9 @@ export default function EmployeeProfileScreen() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState("");
   const [savedNotice, setSavedNotice] = useState("");
+  const [returnDate, setReturnDate] = useState(new Date().toISOString().slice(0,10));
+  const [restoring, setRestoring] = useState(false);
+  const [restoreError, setRestoreError] = useState("");
   const [editForm, setEditForm] = useState({ name: "", phone: "", title: "", department: "", baseSalary: "", shiftStart: "", shiftEnd: "", employmentStartedOn: "", active: true });
   const { width } = useWindowDimensions();
   const compact = width < 700;
@@ -28,6 +31,7 @@ export default function EmployeeProfileScreen() {
   const canLoad = ["owner", "manager", "hr"].includes(me.data?.membershipRole ?? me.data?.role ?? "") && Number.isInteger(staffAccountId) && staffAccountId > 0;
   const profile = trpc.hrTools.employee360.useQuery({ staffAccountId }, { enabled: canLoad, retry: false });
   const updateStaff = trpc.staff.update.useMutation();
+  const restoreStaff = trpc.staff.restore.useMutation();
 
   if (me.isLoading) return <Screen><Loading text="جاري التحقق من صلاحية الحساب..." /></Screen>;
   if (!me.data) return <State title="انتهت جلسة الدخول" message="سجل الدخول مرة أخرى ثم افتح ملف الموظف." onBack={() => router.replace("/login" as never)} />;
@@ -78,7 +82,7 @@ export default function EmployeeProfileScreen() {
     setEditForm({ name: employee.name || "", phone: employee.phone || "", title: employee.title || "", department: employee.department || "", baseSalary: String(employee.baseSalary ?? 0), shiftStart: employee.shiftStart || "", shiftEnd: employee.shiftEnd || "", employmentStartedOn: employee.employmentStartedOn || "", active: employee.active !== false });
     setEditOpen(true);
   };
-  const saveEdit = async () => {
+  const handleRestore = async () => {\n    if (restoring) return;\n    setRestoring(true); setRestoreError("");\n    try {\n      await restoreStaff.mutateAsync({ id: staffAccountId, employmentStartedOn: returnDate });\n      setSavedNotice("تمت استعادة الموظف للفريق الحالي مع الاحتفاظ بسجلاته السابقة.");\n      void queryClient.invalidateQueries();\n      await profile.refetch();\n    } catch (error) { setRestoreError(error instanceof Error ? error.message : "تعذرت استعادة الموظف."); }\n    finally { setRestoring(false); }\n  };\n  const saveEdit = async () => {
     if (savingEdit) return;
     setEditError("");
     setSavingEdit(true);
@@ -118,7 +122,7 @@ export default function EmployeeProfileScreen() {
             <Text style={styles.name}>{employee.name}</Text>
             <Text style={styles.role}>{employee.title || "موظف"} · {employee.department || "—"}</Text>
             <Text style={styles.phone}>بدء العمل: {employee.employmentStartedOn || "لم يُحدد"}</Text>
-            <Text style={styles.phone}>{employee.phone || "لا يوجد رقم هاتف"}</Text>            <View style={styles.heroActions}><Pressable onPress={openEdit} style={styles.editButton}><Text style={styles.editButtonText}>تعديل بيانات الموظف</Text></Pressable></View><View style={styles.heroBadges}><Text style={styles.heroBadge}>{employee.active ? "نشط" : "غير نشط"}</Text><Text style={styles.heroBadgeGhost}>{(data as any).staff?.membershipRole === "owner" ? "مالك" : (data as any).staff?.membershipRole === "manager" ? "مدير" : (data as any).staff?.membershipRole === "hr" ? "HR" : (data as any).staff?.membershipRole === "accountant" ? "محاسب" : (data as any).staff?.membershipRole === "supervisor" ? "مشرف" : "موظف"}</Text></View>
+            <Text style={styles.phone}>{employee.phone || "لا يوجد رقم هاتف"}</Text>            <View style={styles.heroActions}><Pressable onPress={openEdit} style={styles.editButton}><Text style={styles.editButtonText}>تعديل بيانات الموظف</Text></Pressable></View>{employee.employmentEndedOn ? <View style={{marginTop:12,gap:8}}><Text style={styles.phone}>تاريخ العودة للعمل</Text><DateField label="تاريخ العودة" value={returnDate} onChange={setReturnDate} disabled={restoring} /><Pressable disabled={restoring} onPress={handleRestore} style={[styles.editButton,restoring&&styles.disabled]}><Text style={styles.editButtonText}>{restoring ? "جاري الاستعادة..." : "استعادة الموظف من الأرشيف"}</Text></Pressable>{restoreError ? <Text accessibilityRole="alert" style={{color:"#B42318",textAlign:"right"}}>{restoreError}</Text> : null}</View> : null}<View style={styles.heroBadges}><Text style={styles.heroBadge}>{employee.active ? "نشط" : "غير نشط"}</Text><Text style={styles.heroBadgeGhost}>{(data as any).staff?.membershipRole === "owner" ? "مالك" : (data as any).staff?.membershipRole === "manager" ? "مدير" : (data as any).staff?.membershipRole === "hr" ? "HR" : (data as any).staff?.membershipRole === "accountant" ? "محاسب" : (data as any).staff?.membershipRole === "supervisor" ? "مشرف" : "موظف"}</Text></View>
           </View>
         </View>
 
