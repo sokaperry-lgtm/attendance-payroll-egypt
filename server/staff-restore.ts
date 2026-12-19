@@ -15,7 +15,7 @@ export async function restoreStaffAccount(id:number, actorId:number, companyId:n
     if(!staff) throw new Error("الموظف غير موجود.");
     if(!staff.employmentEndedOn) throw new Error("الموظف ليس موجودًا في الأرشيف.");
     if(staff.employmentStartedOn && employmentStartedOn<staff.employmentStartedOn) throw new Error("تاريخ العودة لا يمكن أن يسبق تاريخ بدء العمل الأصلي.");
-    await tx.update(staffAccounts).set({active:true,employmentStartedOn,employmentEndedOn:null,updatedAt:new Date()}).where(eq(staffAccounts.id,id));
+    await tx.update(staffAccounts).set({active:true,employmentEndedOn:null,updatedAt:new Date()}).where(eq(staffAccounts.id,id));
     await tx.delete(staffSessions).where(eq(staffSessions.staffAccountId,id));
     await tx.insert(auditLogs).values({staffAccountId:actorId,companyId,action:"staff.restored",entity:"staff",entityId:String(id),metadata:JSON.stringify({name:staff.name,previousEmploymentEndedOn:staff.employmentEndedOn,employmentStartedOn})});
     return {id:staff.id,name:staff.name,employmentStartedOn};
