@@ -8,6 +8,7 @@ import { companyAdminProcedure, payrollAdminProcedure, managerProcedure, supervi
 import * as enterprise from "./enterprise";
 import * as db from "./db";
 import * as staffArchive from "./staff-archive";
+import * as staffRestore from "./staff-restore";
 
 function previousCalendarDate(date: string) {
   const d = new Date(date + "T12:00:00");
@@ -196,6 +197,7 @@ export const appRouter = router({
       await enterprise.writeAudit(ctx.staffUser.id, (await enterprise.getCompanyForStaff(ctx.staffUser.id))!.companyId, "staff.updated", "staff", String(id), changes);
       return await staffView(updated);
     }),
+    restore: hrProcedure.input(z.object({id:z.number().int().positive(),employmentStartedOn:z.string().transform(normalizeCalendarDate).refine(isCalendarDate,"تاريخ العودة غير صحيح")})).mutation(async ({ctx,input})=>{ const actor=await enterprise.getMembership(ctx.staffUser.id); if(!actor?.active || actor.role!=="owner") throw new Error("استعادة الموظفين متاحة لمالك النظام فقط."); return {success:true,employee:await staffRestore.restoreStaffAccount(input.id,ctx.staffUser.id,actor.companyId,input.employmentStartedOn)}; }),
     // Retain the old route for cached clients, but never erase historical data.
     delete: archiveStaffProcedure,
     archive: archiveStaffProcedure,
