@@ -82,7 +82,18 @@ export default function EmployeeProfileScreen() {
     setEditForm({ name: employee.name || "", phone: employee.phone || "", title: employee.title || "", department: employee.department || "", baseSalary: String(employee.baseSalary ?? 0), shiftStart: employee.shiftStart || "", shiftEnd: employee.shiftEnd || "", employmentStartedOn: employee.employmentStartedOn || "", active: employee.active !== false });
     setEditOpen(true);
   };
-  const handleRestore = async () => {\n    if (restoring) return;\n    setRestoring(true); setRestoreError("");\n    try {\n      await restoreStaff.mutateAsync({ id: staffAccountId, employmentStartedOn: returnDate });\n      setSavedNotice("تمت استعادة الموظف للفريق الحالي مع الاحتفاظ بسجلاته السابقة.");\n      void queryClient.invalidateQueries();\n      await profile.refetch();\n    } catch (error) { setRestoreError(error instanceof Error ? error.message : "تعذرت استعادة الموظف."); }\n    finally { setRestoring(false); }\n  };\n  const saveEdit = async () => {
+  const handleRestore = async () => {
+    if (restoring) return;
+    setRestoring(true); setRestoreError("");
+    try {
+      await restoreStaff.mutateAsync({ id: staffAccountId, employmentStartedOn: returnDate });
+      setSavedNotice("تمت استعادة الموظف للفريق الحالي مع الاحتفاظ بسجلاته السابقة.");
+      void queryClient.invalidateQueries();
+      await profile.refetch();
+    } catch (error) { setRestoreError(error instanceof Error ? error.message : "تعذرت استعادة الموظف."); }
+    finally { setRestoring(false); }
+  };
+  const saveEdit = async () => {
     if (savingEdit) return;
     setEditError("");
     setSavingEdit(true);
