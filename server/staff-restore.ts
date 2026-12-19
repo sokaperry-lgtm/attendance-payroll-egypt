@@ -6,7 +6,7 @@ import { companyMembers, staffAccounts, staffSessions, auditLogs } from "../driz
 export async function restoreStaffAccount(id:number, actorId:number, companyId:number, employmentStartedOn:string) {
   const parsed = new Date(`${employmentStartedOn}T12:00:00Z`);
   const today = new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(employmentStartedOn) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0,10)!==employmentStartedOn || employmentStartedOn>today) throw new Error("تاريخ العودة غير صحيح أو مستقبلي.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(employmentStartedOn) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0,10)!==employmentStartedOn || employmentStartedOn>today) throw new Error("تاريخ العودة غير صحيح أو مستقبلي.");
   const db=await getDb(); if(!db) throw new Error("Database not available");
   return db.transaction(async tx=>{
     const member=(await tx.select().from(companyMembers).where(and(eq(companyMembers.staffAccountId,id),eq(companyMembers.companyId,companyId))).limit(1).for("update"))[0];
